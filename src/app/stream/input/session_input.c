@@ -85,11 +85,17 @@ void session_input_started(stream_input_t *input) {
 }
 
 void session_input_stopped(stream_input_t *input) {
+#if TARGET_WEBOS
+    stream_input_release_keys(input);
+#endif
     input->started = false;
     stream_input_touchpad_mouse_deinit(input);
 }
 
 void session_input_screen_keyboard_opened(stream_input_t *input) {
+#if TARGET_WEBOS
+    input->soft_keyboard = true;
+#endif
 #if FEATURE_INPUT_EVMOUSE
     const session_config_t *config = &input->session->config;
     if (config->hardware_mouse) {
@@ -99,6 +105,9 @@ void session_input_screen_keyboard_opened(stream_input_t *input) {
 }
 
 void session_input_screen_keyboard_closed(stream_input_t *input) {
+#if TARGET_WEBOS
+    input->soft_keyboard = false;
+#endif
 #if FEATURE_INPUT_EVMOUSE
     const session_config_t *config = &input->session->config;
     if (config->hardware_mouse) {

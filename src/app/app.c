@@ -169,6 +169,11 @@ static int app_event_filter(void *userdata, SDL_Event *event) {
                     }
 #endif
                     app->focused = false;
+#if TARGET_WEBOS
+                    if (app->session && session_has_input(app->session)) {
+                        bus_pushevent(USER_OPEN_OVERLAY, NULL, NULL);
+                    }
+#endif
                     break;
                 case SDL_WINDOWEVENT_SIZE_CHANGED:
                     lv_app_display_resize(lv_disp_get_default(), event->window.data1, event->window.data2);

@@ -11,6 +11,7 @@
 
 #include "vk.h"
 
+#if !TARGET_WEBOS
 enum KeyCombo {
     KeyComboQuit,
     KeyComboUngrabInput,
@@ -64,20 +65,28 @@ static struct KeysDown *_pressed_keys;
 
 static int keydown_count = 0;
 
-#if TARGET_WEBOS
-
-bool stream_input_webos_intercept_remote_keys(stream_input_t *input, const SDL_KeyboardEvent *event, short *keyCode);
-
-#endif
-
 static int keys_code_comparator(struct KeysDown *p, const void *fv) {
     return p->keyCode - *((short *) fv);
 }
+
+#endif
 
 static bool isSystemKeyCaptureActive() {
     return app_configuration->syskey_capture;
 }
 
+#if TARGET_WEBOS
+bool stream_input_webos_intercept_remote_keys(stream_input_t *input, const SDL_KeyboardEvent *event, short *keyCode);
+
+void stream_input_release_keys(stream_input_t *input) {
+    for (unsigned vk = 0; vk < SDL_arraysize(input->keys_down); ++vk) {
+        if (input->keys_down[vk]) {
+            input->keys_down[vk] = false;
+            LiSendKeyboardEvent(0x8000 | vk, KEY_ACTION_UP, 0);
+        }
+    }
+}
+#else
 void performPendingSpecialKeyCombo(stream_input_t *input) {
     // The caller must ensure all keys are up
     SDL_assert_release(keys_len(_pressed_keys) == 0);
@@ -125,6 +134,8 @@ void performPendingSpecialKeyCombo(stream_input_t *input) {
     _pending_key_combo = KeyComboMax;
 }
 
+#endif
+
 void stream_input_handle_key(stream_input_t *input, const SDL_KeyboardEvent *event) {
     short keyCode = 0;
 #if TARGET_WEBOS
@@ -134,6 +145,16 @@ void stream_input_handle_key(stream_input_t *input, const SDL_KeyboardEvent *eve
 #endif
     char modifiers;
 
+#if TARGET_WEBOS
+    // Only this chord belongs to Lab. Ignore lock LEDs but preserve AltGr and Shift combinations.
+    const int mask = KMOD_CTRL | KMOD_ALT | KMOD_SHIFT | KMOD_GUI | KMOD_MODE;
+    if (event->state == SDL_PRESSED && !event->repeat && event->keysym.scancode == SDL_SCANCODE_G &&
+        (event->keysym.mod & mask) == (KMOD_LCTRL | KMOD_LALT)) {
+        stream_input_release_keys(input);
+        bus_pushevent(USER_OPEN_OVERLAY, NULL, NULL);
+        return;
+    }
+#else
     // Check for our special key combos
     if ((event->state == SDL_PRESSED) &&
         (event->keysym.mod & KMOD_CTRL) &&
@@ -174,6 +195,7 @@ void stream_input_handle_key(stream_input_t *input, const SDL_KeyboardEvent *eve
         return;
     }
 
+#endif
     if (event->repeat) {
         // Ignore repeat key down events
         SDL_assert_release(event->state == SDL_PRESSED);
@@ -410,6 +432,13 @@ void stream_input_handle_key(stream_input_t *input, const SDL_KeyboardEvent *eve
         }
     }
 
+#if TARGET_WEBOS
+    // Late releases after opening the overlay must not reach the host.
+    bool pressed = event->state == SDL_PRESSED;
+    if (input->view_only || keyCode <= 0 || keyCode > 255 || input->keys_down[keyCode] == pressed) return;
+    input->keys_down[keyCode] = pressed;
+    LiSendKeyboardEvent(0x8000 | keyCode, pressed ? KEY_ACTION_DOWN : KEY_ACTION_UP, modifiers);
+#else
     // Track the key state, so we always know which keys are down
     if (event->state == SDL_PRESSED) {
         struct KeysDown *node = keys_new();
@@ -448,13 +477,20 @@ void stream_input_handle_key(stream_input_t *input, const SDL_KeyboardEvent *eve
         // If we made it this far, no keys are pressed
         performPendingSpecialKeyCombo(input);
     }
+#endif
 }
 
 void stream_input_handle_text(stream_input_t *input, const SDL_TextInputEvent *event) {
+#if TARGET_WEBOS
+    // Physical key events have already been forwarded, even if key-up was
+    // dequeued before SDL_TEXTINPUT.
+    if (input->view_only || !input->soft_keyboard) return;
+#else
     if (keydown_count) {
         commons_log_verbose("Input", "Ignoring duplicated text input %s. Pressed keys: %d", event->text, keydown_count);
         return;
     }
+#endif
     size_t len = strlen(event->text);
     if (!len) {
         return;

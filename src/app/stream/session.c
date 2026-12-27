@@ -196,6 +196,9 @@ void streaming_enter_fullscreen(session_t *session) {
 }
 
 void streaming_enter_overlay(session_t *session, int x, int y, int w, int h) {
+#if TARGET_WEBOS
+    stream_input_release_keys(&session->input);
+#endif
     app_set_mouse_grab(&session->app->input, false);
     session_set_mouse_grab(session, false);
     SS4S_VideoRect dst = {x, y, w, h};

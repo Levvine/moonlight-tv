@@ -34,6 +34,10 @@ typedef struct stream_input_t {
     session_t *session;
     app_input_t *input;
     bool started;
+#if TARGET_WEBOS
+    bool keys_down[256];
+    bool soft_keyboard;
+#endif
     bool view_only, no_sdl_mouse;
     uint8_t stick_deadzone;
     uint8_t touchpad_mode;
@@ -71,6 +75,9 @@ void session_input_set_mouse_grab(stream_input_t *input, bool grab);
 
 void stream_input_send_gamepad_arrive(const stream_input_t *input, app_gamepad_state_t *gamepad);
 
+#if TARGET_WEBOS
+void stream_input_release_keys(stream_input_t *input);
+#endif
 void stream_input_handle_key(stream_input_t *input, const SDL_KeyboardEvent *event);
 
 void stream_input_handle_text(stream_input_t *input, const SDL_TextInputEvent *event);
